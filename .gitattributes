@@ -1,0 +1,2 @@
+datasets/*.md filter=lfs diff=lfs merge=lfs -text
+datasets/README.md !filter !diff !merge text

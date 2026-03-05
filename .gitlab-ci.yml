@@ -1,0 +1,144 @@
+include:
+  - project: "gitlab-ci/gitlab-ci-templates"
+    ref: main
+    file: "/deploy-v2/.gitlab-ci.yml"
+
+#
+# === Stages ===
+#
+# Define the stages for the pipeline
+#
+stages:
+  - validate
+  - build
+  - deploy
+
+variables:
+  BUILD_COMMIT_TAG: build-$CI_COMMIT_SHORT_SHA
+  BUILD_BRANCH_TAG: build-$CI_COMMIT_REF_SLUG
+  GIT_LFS_SKIP_SMUDGE: "0" # Ensure LFS files are fetched (needed for datasets/*.md)
+
+#
+# === Workflow ===
+#
+# Define when the pipeline should be triggered or not
+#
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # Prevent duplicated pipelines from merge requests
+    # https://docs.gitlab.com/ci/yaml/workflow/#workflow-rules-examples
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  auto_cancel:
+    on_new_commit: interruptible
+
+#
+# === Validate ===
+#
+validate:
+  stage: validate
+  image: oven/bun:1.3.4
+  interruptible: true
+  tags:
+    - docker
+    - sidecar
+  # cache:
+  #   key: ${CI_COMMIT_REF_SLUG}
+  #   paths:
+  #     - node_modules/
+  script:
+    - bun install --frozen-lockfile
+    - bun run lint
+    - bun run test:unit
+
+# #
+# # === Eval ===
+# #
+# eval:
+#   stage: validate
+#   image: oven/bun:1.3.4
+#   interruptible: true
+#   tags:
+#     - docker
+#     - sidecar
+#   cache:
+#     key: ${CI_COMMIT_REF_SLUG}
+#     paths:
+#       - node_modules/
+#   variables:
+#     DATABASE_URL: $DATABASE_URL
+#     OPENROUTER_API_KEY: $OPENROUTER_API_KEY
+#     RUNPOD_RERANKER_URL: $RUNPOD_RERANKER_URL
+#     REVALIDATE_SECRET: $REVALIDATE_SECRET
+#     BASE_URL: $BASE_URL
+#     NODE_ENV: test
+#     VITEST: "true"
+#   script:
+#     - bun install --frozen-lockfile
+#     - bun run eval:ci
+#   rules:
+#     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+#     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+#   allow_failure: true
+
+#
+# === Build ===
+#
+build:runner:
+  stage: build
+  image: docker:27.3-dind
+  services: []
+  interruptible: true
+  tags:
+    - docker
+    - build-xlarge
+  variables:
+    BUILD_COMMIT_TAG: build-$CI_COMMIT_SHORT_SHA
+    CACHE_BRANCH_TAG: branch-$CI_COMMIT_REF_SLUG
+    CACHE_DEFAULT_TAG: branch-$CI_DEFAULT_BRANCH
+    BUILD_TARGET: runner
+  before_script:
+    - sh ./scripts/prebuild.sh
+  script:
+    - sh ./scripts/build.sh
+
+build:ops:
+  stage: build
+  image: docker:27.3-dind
+  services: []
+  interruptible: true
+  when: manual
+  needs:
+    - job: build:runner
+      optional: false
+  rules:
+    - if: $CI_COMMIT_TAG
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  tags:
+    - docker
+    - build-xlarge
+  variables:
+    BUILD_COMMIT_TAG: build-$CI_COMMIT_SHORT_SHA
+    CACHE_BRANCH_TAG: branch-$CI_COMMIT_REF_SLUG
+    CACHE_DEFAULT_TAG: branch-$CI_DEFAULT_BRANCH
+    BUILD_TARGET: ops
+  before_script:
+    - sh ./scripts/prebuild.sh
+  script:
+    - sh ./scripts/build.sh
+
+#
+# === Deploy ===
+#
+deploy:
+  stage: deploy
+  when: manual
+  variables:
+    PATCH_PATH: develop
+    PATCH_BRANCH: main
+    PATCH_IMAGE: $CI_REGISTRY_IMAGE/airline-rag
+    PATCH_IMAGE_TAG: build-$CI_COMMIT_SHORT_SHA
+  extends: .trigger_job_template

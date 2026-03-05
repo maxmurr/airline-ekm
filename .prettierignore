@@ -1,0 +1,8 @@
+node_modules
+.next
+out
+build
+dist
+bun.lock
+src/server/db/migrations
+datasets

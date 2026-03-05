@@ -1,0 +1,57 @@
+# Dependencies
+node_modules
+.pnp
+.pnp.js
+
+# Build outputs
+.next
+out
+build
+dist
+
+# Git
+.git
+.gitignore
+
+# Docker
+Dockerfile*
+docker-compose*
+.docker
+
+# IDE & Editor
+.vscode
+.idea
+*.swp
+*.swo
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Documentation
+*.md
+LICENSE
+
+# Development
+.claude
+.turbo
+coverage
+.nyc_output
+
+# Data & Scripts - included for migration and embedding jobs
+# datasets
+# scripts
+
+# Logs
+*.log
+npm-debug.log*
+
+# Testing
+__tests__
+*.test.*
+*.spec.*
+jest.config.*
+
+# Include cache handlers in build
+!cache-handlers/

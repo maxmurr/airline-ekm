@@ -1,0 +1,1 @@
+ALTER TABLE "eval_results" ADD COLUMN "enum_value" varchar(255);
